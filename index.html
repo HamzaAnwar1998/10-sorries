@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a0f2e">
+<meta name="color-scheme" content="dark">
+<title>Ten sorries</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#fff1f5;--soft:#e2c9dc;--gold:#f6d58f;--rose:#ff7eb3;--font:'Cormorant Garamond',Georgia,'Times New Roman',serif}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{
+    font-family:var(--font);color:var(--ink);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+    background:radial-gradient(120% 90% at 50% 0%,#3b1f5c 0%,#1f1238 50%,#12091f 100%);
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+
+  #dots{display:flex;gap:8px;margin-bottom:22px;opacity:0;transition:opacity .8s}
+  #dots.on{opacity:1}
+  #dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--soft);opacity:.5;transition:all .5s}
+  #dots i.done{background:var(--rose);border-color:var(--rose);opacity:1;box-shadow:0 0 10px var(--rose)}
+  #dots i.now{background:var(--gold);border-color:var(--gold);opacity:1;transform:scale(1.35);box-shadow:0 0 12px var(--gold)}
+
+  .card{
+    width:min(560px,100%);padding:clamp(26px,6vw,44px) clamp(22px,6vw,40px);border-radius:28px;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 20px 60px rgba(0,0,0,.4);
+    animation:rise .7s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+  .num{font-size:clamp(70px,22vw,120px);font-weight:500;line-height:1;color:var(--gold);font-style:italic;text-shadow:0 0 30px rgba(246,213,143,.45)}
+  .of{font-size:clamp(15px,4vw,18px);letter-spacing:.35em;text-transform:uppercase;color:var(--soft);margin:6px 0 20px}
+  .msg{font-size:clamp(23px,6.4vw,32px);line-height:1.35;font-style:italic;min-height:4.2em;display:flex;align-items:center;justify-content:center}
+  h1{font-size:clamp(34px,10vw,56px);font-weight:600;font-style:italic;line-height:1.1;color:var(--gold)}
+  p.sub{margin:16px auto 0;font-size:clamp(19px,5vw,24px);font-style:italic;color:var(--soft);max-width:26ch}
+
+  button{
+    font:600 italic clamp(19px,5vw,22px) var(--font);color:#2a1038;border:0;border-radius:99px;cursor:pointer;
+    padding:.7em 1.8em;margin-top:26px;background:linear-gradient(135deg,var(--gold),#ffb6c8);
+    box-shadow:0 8px 24px rgba(255,126,179,.35);transition:transform .15s;
+  }
+  button:active{transform:scale(.95)}
+  button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  .row{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:84px}
+  #no{background:transparent;color:var(--soft);border:1.5px solid var(--soft);box-shadow:none;transition:left .25s,top .25s,transform .15s}
+  #no.run{position:fixed;z-index:5;margin:0}
+  .hint{margin-top:14px;font-size:16px;color:var(--soft);font-style:italic;min-height:1.4em}
+  .sign{margin-top:22px;font-size:clamp(20px,5vw,24px);color:var(--gold);font-style:italic}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<main>
+  <div id="dots" aria-hidden="true"></div>
+  <div id="stage"></div>
+</main>
+
+<script>
+/* ============ EDIT HERE ============ */
+const CONFIG = {
+  name: "Samra",
+  from: "Hamza",
+  introLine: "I'm not great at saying it out loud, so I made this instead. Ten sorries, one at a time.",
+  sorries: [
+    "Sorry for the times I went quiet when I should have said something.",
+    "Sorry for being better at sending reels than saying how I feel.",
+    "Sorry for making you read between the lines when I should have just said it.",
+        "Sorry that I haven't been seeing your reels lately. Busy is no excuse for missing the little things you share with me.",
+    "Sorry for the moments I made it about me instead of us.",
+    "Sorry for not listening the way you deserve to be listened to.",
+    "Sorry for the late replies and the early excuses.",
+    "Sorry that it took a whole page of code to get these words out.",
+    "Sorry for every time I forgot to say thank you for everything you do.",
+    "Sorry, truly, for hurting you. I'll do better, and I'll say it with words too."
+  ],
+  question: "Will you forgive me?",
+  yesText: "Yes, you're forgiven",
+  noTexts: ["No", "Are you sure?", "Think again\u2026", "Last chance!", "Okay, the No button is broken \uD83D\uDE05"],
+  thanks: "Thank you, %NAME%. I love you more than any code can say."
+};
+/* ================================== */
+
+const $ = (s) => document.querySelector(s);
+const stage = $('#stage'), dotsEl = $('#dots'), cv = $('#fx'), ctx = cv.getContext('2d');
+const N = CONFIG.sorries.length;
+let W, H, DPR, parts = [], step = -1, typing = null;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- particles ---------- */
+function resize(){ DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize', resize); resize();
+
+function burst(x, y, n, hearts){
+  if (reduce) n = Math.ceil(n / 4);
+  for (let i = 0; i < n; i++){
+    const a = rnd(0, 6.283), s = rnd(2, hearts ? 9 : 7);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3, r: rnd(6, hearts ? 16 : 11), rot: rnd(0, 6.28), vr: rnd(-.12, .12),
+      hue: hearts ? rnd(325, 360) : [330, 280, 20, 45, 350][Math.floor(rnd(0, 5))], heart: hearts && Math.random() < .7, g: .09, life: 1, ph: rnd(0, 6.28) });
+  }
+}
+function drift(){
+  if (parts.length < 40 && !reduce) parts.push({ x: rnd(0, W), y: -20, vx: rnd(-.3, .3), vy: rnd(.6, 1.4), r: rnd(5, 9), rot: rnd(0, 6.28), vr: rnd(-.03, .03),
+    hue: [330, 280, 20, 350][Math.floor(rnd(0, 4))], heart: false, g: 0, life: 1, ph: rnd(0, 6.28), calm: true });
+}
+function drawHeart(r){ ctx.beginPath(); ctx.moveTo(0, r * .35); ctx.bezierCurveTo(-r, -r * .3, -r * .5, -r, 0, -r * .45); ctx.bezierCurveTo(r * .5, -r, r, -r * .3, 0, r * .35 + r * .7); ctx.fill(); }
+let last = performance.now(), acc = 0;
+function frame(t){
+  const dt = Math.min(2, (t - last) / 16.7); last = t; acc += dt;
+  if (acc > 22){ acc = 0; drift(); }
+  ctx.clearRect(0, 0, W, H);
+  for (let i = parts.length - 1; i >= 0; i--){
+    const p = parts[i];
+    p.vy += p.g * dt; p.x += (p.vx + Math.sin(t / 600 + p.ph) * (p.calm ? .4 : .25)) * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (!p.calm) { p.vx *= .985; p.life -= .006 * dt; }
+    if (p.y > H + 30 || p.life <= 0){ parts.splice(i, 1); continue; }
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.max(0, p.calm ? .75 : p.life);
+    ctx.fillStyle = `hsl(${p.hue},85%,${p.heart ? 62 : 78}%)`;
+    if (p.heart) drawHeart(p.r); else { ctx.scale(1, .6 + .4 * Math.sin(t / 300 + p.ph)); ctx.beginPath(); ctx.ellipse(0, 0, p.r * .55, p.r, 0, 0, 6.283); ctx.fill(); }
+    ctx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- UI ---------- */
+for (let i = 0; i < N; i++) dotsEl.appendChild(document.createElement('i'));
+function setDots(){ [...dotsEl.children].forEach((d, i) => { d.className = i < step ? 'done' : i === step ? 'now' : ''; }); }
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function intro(){
+  stage.innerHTML = `<div class="card"><h1>${esc(CONFIG.name)},</h1><p class="sub">${esc(CONFIG.introLine)}</p><button id="go">Open the first one</button></div>`;
+  $('#go').onclick = (e) => { buzz(15); burst(e.clientX, e.clientY, 24); next(); };
+}
+function typeText(el, text){
+  clearInterval(typing); let i = 0; el.textContent = '';
+  if (reduce){ el.textContent = text; typing = null; return; }
+  typing = setInterval(() => { el.textContent = text.slice(0, ++i); if (i >= text.length){ clearInterval(typing); typing = null; } }, 24);
+}
+function next(){
+  step++; dotsEl.classList.add('on'); setDots();
+  if (step >= N) return ask();
+  const lastOne = step === N - 1;
+  stage.innerHTML = `<div class="card"><div class="num">${step + 1}</div><div class="of">of ${N}</div><div class="msg" id="msg"></div>
+    <button id="nx">${lastOne ? 'One more thing\u2026' : 'Next sorry \u2192'}</button></div>`;
+  typeText($('#msg'), CONFIG.sorries[step]);
+  $('#nx').onclick = (e) => {
+    if (typing){ clearInterval(typing); typing = null; $('#msg').textContent = CONFIG.sorries[step]; return; }
+    buzz(20); burst(e.clientX, e.clientY, 18 + step * 4); next();
+  };
+}
+function ask(){
+  step = N; setDots();
+  stage.innerHTML = `<div class="card"><h1>${esc(CONFIG.question)}</h1><div class="row"><button id="yes">${esc(CONFIG.yesText)}</button><button id="no">${esc(CONFIG.noTexts[0])}</button></div><div class="hint" id="hint"></div></div>`;
+  const no = $('#no'); let tries = 0;
+  const dodge = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    tries++; no.textContent = CONFIG.noTexts[Math.min(tries, CONFIG.noTexts.length - 1)];
+    if (tries >= CONFIG.noTexts.length){ no.remove(); $('#hint').textContent = 'Fine, only one option left \uD83D\uDE04'; return; }
+    const r = no.getBoundingClientRect();
+    no.classList.add('run');
+    no.style.left = rnd(12, Math.max(13, W - r.width - 12)) + 'px';
+    no.style.top = rnd(12, Math.max(13, H - r.height - 12)) + 'px';
+    buzz(10);
+  };
+  no.addEventListener('pointerenter', dodge); no.addEventListener('pointerdown', dodge);
+  $('#yes').onclick = (e) => { buzz([30, 40, 60]); celebrate(e.clientX, e.clientY); };
+}
+function celebrate(x, y){
+  dotsEl.classList.remove('on');
+  stage.innerHTML = `<div class="card"><h1>${esc(CONFIG.name)} \u2764\uFE0F</h1><p class="sub">${esc(CONFIG.thanks.replace('%NAME%', CONFIG.name))}</p><div class="sign">\u2014 ${esc(CONFIG.from)}</div><button id="again">Read it again</button></div>`;
+  burst(x, y, 90, true);
+  let k = 0; const id = setInterval(() => { burst(rnd(W * .15, W * .85), rnd(H * .2, H * .6), 40, true); if (++k > 6) clearInterval(id); }, 450);
+  $('#again').onclick = () => { step = -1; intro(); };
+}
+intro();
+</script>
+</body>
+</html>
